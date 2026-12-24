@@ -43,7 +43,7 @@ def sample(runtime, definition, fields, prices, strict, cfg, periods, task, libr
         guard()
         cols = columns[:size]
         quotes = prices[cols]
-        signal = compute_signal(runtime, definition, {k: fields[k][cols] for k in definition.fields}, quotes, strict)
+        signal = fields["_minute_value"][cols] if "_minute_value" in fields else compute_signal(runtime, definition, {k: fields[k][cols] for k in definition.fields}, quotes, strict)
         quotes = quotes.loc[quotes.index >= utc(task["input_start"])]
         signal = signal.loc[quotes.index].replace([np.inf, -np.inf], np.nan)
         coverage = float((signal.notna() & quotes.notna()).sum().sum() / max(1, quotes.count().sum()))

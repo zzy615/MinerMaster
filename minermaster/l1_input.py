@@ -14,7 +14,7 @@ def validate(record, job, config):
     if (record.get("adapter") != "l1" or record.get("book_kind") != "snapshot"
             or record.get("frequency") not in ("1min", "1m") or record.get("timezone") != "Asia/Shanghai"
             or job.get("engine") != "minermaster" or not isinstance(spec, dict)
-            or spec.get("mode") not in ("minute", "daily")):
+            or spec.get("mode") not in ("minute", "daily","intraday","factor_daily")):
         raise ValueError("请选择 MinerMaster 中国 L1 分钟快照及研究模式")
     if spec.get("parallelism", "auto") not in ("auto", "fast", "serial"):
         raise ValueError("无效的日频线程配置")
@@ -31,6 +31,11 @@ def validate(record, job, config):
     extra = {v for src in job.get("auxiliary_sources", []) if isinstance(src, dict) for v in src.get("fields", {}).values()}
     if not job.get("fields") or set(job["fields"]) - available - extra:
         raise ValueError("L1 研究字段缺失或不是数值列")
+    if spec.get("version")==2:
+        from .l1_signals import validate as validate_v2
+        return validate_v2(spec,job,config,available)
+    if spec.get("mode") not in ("minute","daily") or "version" in spec:
+        raise ValueError("L1 研究版本无效")
     rules = spec.get("rules", {})
     if not isinstance(rules, dict):
         raise ValueError("聚合规则无效")

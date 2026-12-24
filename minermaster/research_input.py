@@ -56,6 +56,13 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
     budget = Budget(memory_mb=job.get("memory_mb", 2048), seconds=job.get("time_budget", 300),
                     scan_bytes=RESEARCH_SCAN_BYTES)
     meter = meter or Meter(budget)
+    if l1 and l1.get("version")==2:
+        from .l1_signals import preflight
+        if materialize or phase!="training":
+            raise ValueError("新版盘口按交易日流式执行")
+        return preflight(store,job,config,meter,progress)
+    if l1 and not materialize and not (job.get("id") or job.get("rerun_of")):
+        raise ValueError("旧版 L1 仅可回放")
     meter.managed_daily = record.get("storage_mode") == "managed" and record.get("frequency") == "1d" and record.get("data_type") == "bars"
     if l1 or meter.managed_daily:
         meter.enable_l1()

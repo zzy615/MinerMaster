@@ -15,7 +15,12 @@ test('L1 source version, frequency, and price selection', async({page})=>{
  await expect(page.getByLabel('准入测试结束')).toHaveValue('2026-10-19');
  await page.getByLabel('标签与执行参考价').selectOption('last_px');
  await page.getByLabel('bid_sz_1',{exact:true}).check();
+ await page.getByLabel('L1 研究模式').selectOption('minute');
+ await expect(page.getByLabel('盘口数量单位')).toHaveValue('unknown');
+ await page.getByLabel('盘口数量单位').selectOption('lots');
  await page.getByLabel('L1 研究模式').selectOption('daily');
+ await expect(page.getByLabel('交易分钟截止')).toHaveValue('237');
+ await expect(page.getByLabel('尾盘 30 分钟')).toBeChecked();
  await expect(page.getByText(/交易日，收盘后/)).toBeVisible();
  await page.getByLabel('日频批处理').selectOption('fast');
  await page.getByRole('button',{name:'应用全市场六字段配置'}).click();

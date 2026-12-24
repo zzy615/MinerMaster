@@ -47,6 +47,8 @@ def validate_job(store, job):
     from .l1_input import validate
     if not validate(dataset, job, config) and dataset["data_type"] not in ("bars", "financials"):
         raise ValueError("引擎需要唯一面板输入，请先登记事件转换")
+    if job.get("l1") and job["l1"].get("version")!=2 and not job.get("rerun_of") and not job.get("id"):
+        raise ValueError("旧版 L1 仅可回放，请重新选择研究模式")
     fields = job.get("fields")
     if not fields or any(not str(f).isidentifier() for f in fields):
         raise ValueError("需要可用的公式字段名称")
@@ -64,7 +66,7 @@ def validate_job(store, job):
         raise ValueError("任务预算必须为正")
     if job["engine"] == "minermaster" and (not job.get("idea") or job.get("max_calls", 10) < 1):
         raise ValueError("MinerMaster 需要想法和调用预算")
-    if job["engine"] == "minermaster" and not os.getenv(Settings.load().llm_key_env):
+    if job["engine"] == "minermaster" and not (job.get("l1") or {}).get("formula") and not os.getenv(Settings.load().llm_key_env):
         raise ValueError("缺少 DEEPSEEK_API_KEY 环境变量")
     if job["engine"] in ("gplearn", "alphaforge") and not importlib.util.find_spec("gplearn" if job["engine"] == "gplearn" else "torch"):
         raise ValueError("所选引擎缺少依赖，请安装对应锁定文件")
@@ -90,6 +92,9 @@ def run_job(root, ident):
             raise TimeoutError("任务时间预算耗尽")
         if type(task.get("time_budget", 300)) is float and task["time_budget"] < 1:
             raise TimeoutError("任务时间预算不足以启动读取")
+        if (task.get("l1") or {}).get("version")==2:
+            from .l1_signals import run
+            return run(store,task,config,dataset)
         input_started = time.monotonic()
         input_plan, raw = prepare(store, task)
         task["stage_seconds"] = {"research_input": time.monotonic() - input_started}

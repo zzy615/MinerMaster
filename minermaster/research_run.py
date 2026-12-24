@@ -78,6 +78,8 @@ def compute_signal(runtime, definition, fields, prices, strict=()):
 
 def formula_values(runtime, definition, fields, prices, meter, strict=()):
     meter.check(prices.size * 8 * (4 + 2 * definition.depth))
+    if "_minute_value" in fields:
+        return fields["_minute_value"]
     grouped = any(fields[key].attrs.get("classification") for key in definition.fields)
     inputs = {key: fields[key] if prices.attrs.get("financial_book") or grouped or key in strict or prices.attrs.get("stock_universe")
               else fields[key].fillna(0) for key in definition.fields}
@@ -250,6 +252,8 @@ def validate_candidates(store, task, dataset, drafts, guard, *, training_panels=
             node.update(training_score=details, score=details["score"],
                         training_horizon_scores={h:abs(x["ic"]) for h,x in stats["periods"].items() if x.get("ic") is not None})
         node["selected_expression"] = definition.expression
+        if node.get("l1_choice"):
+            report["l1_choice"]=node["l1_choice"]
         record = library.archive(definition, value, report, task["id"], dataset, input_plan=plan, node=node)
         if route:
             report["financial_trace"] = save_trace(store, task["id"], record["id"], phase,
@@ -336,6 +340,11 @@ def replay_frozen(store, frozen, phase, meter, *, include_evidence=False):
                                frozen["operator_versions"], categorical=categorical_fields(task.get("auxiliary_sources", [])))
     if definition.id != frozen["formula_id"]:
         raise ValueError("冻结公式定义与原版本不一致")
+    if (task.get("l1") or {}).get("version")==2:
+        from .l1_signals import daily
+        c=task["l1"]["choice"]
+        plan,p,values=daily(store,task,original,meter,phase,runtime,[(definition,c["window"],c["method"])],meter.check)
+        return plan,values[0],p,p,config
     replay = phase in {"test", "holdout"}
     history = None if runtime.stateful(definition.expression, definition.versions) else runtime.history(
         definition.expression, definition.versions)
@@ -403,6 +412,8 @@ def independent_report(store, factor_id, meter, *, purpose=None):
     report = evaluate(value, prices, config, execution, aligned=True, purpose=use, meter=meter)
     report["horizon_statistics"] = horizon_statistics(value, prices, config, ResearchProtocol(**frozen["task"]["research"]),
                                                        meter, selected_report=report)
+    if (plan.get("l1") or {}).get("choice"):
+        report["l1_choice"]=plan["l1"]["choice"]
     report["ic_decay"] = ic_decay(value, prices, config, meter)
     if "financial_trace" in plan:
         report["financial_trace"] = plan.pop("financial_trace")

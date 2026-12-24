@@ -42,7 +42,8 @@ def sample(mode):
         evaluation=dict(train_end="2025-02-28T08:00Z" if daily else "2025-01-03T08:00Z",
             test_start="2025-03-03" if daily else "2025-01-06",test_end="2025-03-21T08:00Z" if daily else "2025-01-06T08:00Z",
             horizon=1,holding_period=1,rebalance_interval=1,reference_price="last_px",execution_price="last_px"),
-        l1=dict(mode=mode,rules={k:"mean" for k in fields if k not in ("last_px","delta_volume")} if daily else {})).model_dump(exclude_none=True)
+        l1=dict(version=2,mode='factor_daily' if daily else 'intraday',stamp='end',minutes=237,
+                windows=['all','tail'],methods=['mean'],unit='unknown')).model_dump(exclude_none=True)
     return record, params
 
 

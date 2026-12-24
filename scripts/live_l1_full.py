@@ -101,8 +101,10 @@ def run():
         job.pop("symbols", None)
         job.update(all_symbols=True, memory_mb=8192, time_budget=2400, input_start=str(dates[0].date()), warmup_bars=10)
         job["fields"] = [f["mapped_to"] for f in record["fields"] if f["dtype"].lower().startswith(("int","uint","float","bool"))]
-        job["l1"]["rules"] = {k:"mean" for k in job["fields"] if k.startswith(("bid_", "ask_")) or k in ("spread_1","book_imbalance_1","stale","long_stale","mid_px","vwap_1m")}
-        job["idea"] = "研究五档深度不对称和流动性冲击后的短期反转，结合成交额、报价陈旧占比与买卖价差，窗口不超过5日。"
+        if diagnostic:
+            job["l1"] = dict(mode="daily")
+            job["l1"]["rules"] = {k:"mean" for k in job["fields"] if k.startswith(("bid_", "ask_")) or k in ("spread_1","book_imbalance_1","stale","long_stale","mid_px","vwap_1m")}
+        job["idea"] = "研究五档深度不对称和流动性冲击后的短期反转，结合成交额、报价陈旧占比与买卖价差，窗口不超过5分钟。"
         job["l1"]["parallelism"] = "fast"
         job["evaluation"].update(train_end=str(dates[split-1].date())+"T08:00Z",
                                  test_start=str(dates[split].date()), test_end=str(dates[-1].date())+"T08:00Z")
