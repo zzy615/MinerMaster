@@ -1,0 +1,70 @@
+import {test,expect} from '@playwright/test';
+
+test('slow workbench refresh stays single-flight and completed details stop polling',async({page})=>{
+ const id='finished-research';
+ const task={id,engine:'minermaster',status:'completed',completed_candidates:2,max_candidates:2};
+ let summaries=0,detailReads=0,active=0,peak=0;
+ await page.route(/\/api\/tasks\?summary=true$/,async route=>{
+   summaries++;
+   peak=Math.max(peak,++active);
+   if(summaries===1)await new Promise(resolve=>setTimeout(resolve,4700));
+   await route.fulfill({json:[task]});
+   active--;
+ });
+ await page.route('**/api/tasks/'+id,async route=>{
+   detailReads++;
+   await route.fulfill({json:{...task,nodes:[],schedule:[],rounds:[]}});
+ });
+ await page.goto('/');
+ await page.getByRole('button',{name:'查看过程'}).click({timeout:10000});
+ await expect(page.getByRole('heading',{name:'研究轨迹'})).toBeVisible();
+ await expect.poll(()=>summaries,{timeout:10000}).toBeGreaterThan(1);
+ expect(peak).toBe(1);
+ expect(detailReads).toBe(1);
+});
+
+test('local import, real background task, reload, tree and factor report',async({page})=>{
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'挖掘任务工作台',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'数据获取',exact:false}).click();
+ await page.getByRole('button',{name:'文件上传',exact:true}).click();
+ await page.getByLabel('选择 CSV / Parquet / Feather').setInputFiles({name:'browser-import.csv',mimeType:'text/csv',buffer:Buffer.from('date,ticker,close\n2024-01-01,A,100\n2024-01-02,A,101\n')});
+ await expect(page.getByRole('heading',{name:'字段映射'})).toBeVisible();
+ await page.getByRole('button',{name:'导入并登记版本'}).click();
+ await expect(page.getByRole('cell',{name:/browser-import.csv/}).first()).toBeVisible();
+ await page.getByRole('button',{name:'在线获取',exact:true}).click();
+ const acquired=page.waitForResponse(r=>r.url().endsWith('/api/datasets/acquire')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'拉取并存储'}).click();
+ const acquiredResponse=await acquired;
+ expect(acquiredResponse.ok()).toBeTruthy();
+ const acquiredData=await acquiredResponse.json();
+ await expect(page.getByText(acquiredData.id.slice(0,10),{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'创建合成样例'}).click();
+ await page.getByLabel('研究引擎').selectOption('random');
+ await page.getByLabel('候选数量上限').fill('2');
+ await page.getByLabel('执行延迟 / bar').fill('0');
+ const invalid=page.waitForResponse(r=>r.url().endsWith('/api/tasks')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:/启动挖掘任务/}).click();
+ expect((await invalid).status()).toBe(422);
+ await expect(page.getByRole('alert')).toContainText('延迟');
+ await page.getByLabel('执行延迟 / bar').fill('1');
+ const submitted=page.waitForResponse(r=>r.url().endsWith('/api/tasks')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:/启动挖掘任务/}).click();
+ const task=await (await submitted).json();
+ await expect(page.getByRole('button',{name:'查看过程'}).first()).toBeVisible();
+ await page.reload();
+ const row=page.locator('tbody tr').filter({hasText:task.id.slice(0,10)});
+ await expect(row.getByText('已完成',{exact:true})).toBeVisible({timeout:45000});
+ await row.getByRole('button',{name:'查看过程'}).click();
+ await expect(page.locator('.tree-node').first()).toBeVisible();
+ await page.screenshot({path:'../reports/browser-research.png',fullPage:true});
+ await page.locator('.tree-node').first().click();
+ await page.getByRole('button',{name:'查看测试集表现'}).click();
+ await expect(page.getByRole('heading',{name:'测试集因子表现'})).toBeVisible();
+ await expect(page.getByRole('img',{name:'多空组合累计损益和最大回撤'})).toBeVisible({timeout:30000});
+ await page.screenshot({path:'../reports/browser-performance.png',fullPage:true});
+ await page.getByRole('button',{name:'因子库',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'已入库因子'})).toBeVisible();
+ await page.getByRole('button',{name:'入库因子相关性',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'入库因子相关性'})).toBeVisible();
+});

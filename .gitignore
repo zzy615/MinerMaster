@@ -1,0 +1,45 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ===== 本地数据工作区（行情/财务数据约 5.5GB，本地 sqlite 目录库）=====
+/workspace/*
+!/workspace/.gitkeep
+
+# ===== 运行产物与验收报告（脚本自动生成）=====
+/reports/*
+!/reports/.gitkeep
+
+# ===== 前端 =====
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/playwright-report/
+frontend/test-results/
+*.local
+
+# ===== 环境变量与密钥 =====
+.env
+.env.*
+
+# ===== 本机 AI 工具配置 =====
+/.agents/
+
+# ===== 编辑器与操作系统 =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

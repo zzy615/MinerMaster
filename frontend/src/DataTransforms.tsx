@@ -1,0 +1,10 @@
+import {useState} from 'react';
+type Row=Record<string,any>;
+export function DataTransforms({datasets,busy,onTransform}:{datasets:Row[],busy:boolean,onTransform:(id:string,parameters:Row)=>void}){
+ const[source,setSource]=useState(''),[price,setPrice]=useState(''),[frequency,setFrequency]=useState('1min');
+ const[start,setStart]=useState(''),[end,setEnd]=useState(''),[symbols,setSymbols]=useState('');
+ const current=datasets.find(d=>d.id===source);
+ const scope = {...(start ? {start} : {}), ...(end ? {end} : {}),
+   ...(symbols.trim() ? {symbols: symbols.split(',').map(value => value.trim()).filter(Boolean)} : {})};
+ return <section className="card"><div className="card-head"><h2>派生研究输入</h2><span className="badge">保留来源与转换参数</span></div><div className="formgrid"><label>逐笔 / 订单簿 / 财务数据<select value={source} onChange={e=>setSource(e.target.value)}><option value="">选择源数据</option>{datasets.filter(d=>['trades','orderbook','financials'].includes(d.data_type)).map(d=><option key={d.id} value={d.id}>{d.name||d.source} · {d.data_type} / {d.id.slice(0,6)}</option>)}</select></label>{current?.data_type==='financials'?<label>关联行情数据<select value={price} onChange={e=>setPrice(e.target.value)}><option value="">选择行情</option>{datasets.filter(d=>d.data_type==='bars').map(d=><option key={d.id} value={d.id}>{d.name||d.source} / {d.id.slice(0,6)}</option>)}</select></label>:<label>输出频率<select value={frequency} onChange={e=>setFrequency(e.target.value)}>{['1min','1h','1d'].map(f=><option key={f}>{f}</option>)}</select></label>}<label>派生起点（UTC）<input value={start} onChange={e=>setStart(e.target.value)}/></label><label>派生终点（UTC）<input value={end} onChange={e=>setEnd(e.target.value)}/></label><label>标的（逗号分隔）<input value={symbols} onChange={e=>setSymbols(e.target.value)}/></label></div><p className="subtitle">逐笔聚合为行情；订单簿生成中间价、价差和深度失衡特征；财务按实际可用时间向后对齐行情。</p><button disabled={busy||!source||(current?.data_type==='financials'&&!price)||(current?.manifest_schema_version===2&&(!start||!end))} onClick={()=>onTransform(source,current?.data_type==='financials'?{...scope,price_dataset_id:price}:{...scope,frequency})}>生成并登记研究输入</button></section>
+}

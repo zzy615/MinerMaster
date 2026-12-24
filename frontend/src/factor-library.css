@@ -1,0 +1,169 @@
+.factor-search {
+  max-width: 21rem;
+}
+
+.research-name, .factor-name-cell {
+  overflow-wrap: anywhere;
+}
+
+.factor-name-cell {
+  min-width: 12rem;
+  max-width: 27rem;
+}
+
+.factor-name-cell small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: .3rem;
+}
+
+.factor-back {
+  margin-bottom: 1rem;
+}
+
+.factor-overview h2 {
+  font-size: clamp(1.2rem, 3vw, 1.55rem);
+  overflow-wrap: anywhere;
+}
+
+.factor-kicker, .factor-profile dt {
+  color: #526a71;
+  font-size: .75rem;
+  margin-bottom: .35rem;
+}
+
+.factor-profile {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.factor-profile dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.correlation-card {
+  --weak: #eef7f5;
+  --low: #c9e8df;
+  --medium: #91cabc;
+  --strong: #145f52;
+  min-width: 0;
+}
+
+.correlation-card .card-head {
+  flex-wrap: wrap;
+}
+
+.correlation-card label {
+  max-width: min(100%, 24rem);
+}
+
+.correlation-legend {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: min(100%, 16rem);
+  margin: .75rem 0;
+  color: #415b61;
+  font-size: .75rem;
+}
+
+.correlation-legend i {
+  flex: 1;
+  height: .65rem;
+  background: linear-gradient(90deg, var(--weak) 25%, var(--low) 25% 50%, var(--medium) 50% 75%, var(--strong) 75%);
+  border-radius: 4px;
+  border: 1px solid #cbded9;
+}
+
+.correlation-scroll {
+  max-width: 100%;
+  max-height: min(65vh, 36rem);
+  overflow: auto;
+  border: 1px solid #dce8e5;
+  border-radius: .6rem;
+  margin-bottom: .65rem;
+}
+
+.correlation-scroll:focus-visible {
+  outline: 2px solid #127e69;
+  outline-offset: 3px;
+}
+
+.correlation-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.correlation-table :is(th, td) {
+  min-width: 5.5rem;
+  max-width: 12rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.correlation-table th {
+  position: sticky;
+  background: #f2f7f6;
+  color: #2e4a4c;
+}
+
+.correlation-table thead th {
+  top: 0;
+  z-index: 2;
+}
+
+.correlation-table tr > th:first-child {
+  left: 0;
+  z-index: 1;
+  text-align: left;
+}
+
+.correlation-table thead tr > th:first-child {
+  z-index: 3;
+}
+
+.correlation-table td {
+  border: 1px solid white;
+  color: #183c35;
+  font-weight: 650;
+}
+
+.correlation-table [data-strength="weak"] {background: var(--weak)}
+.correlation-table [data-strength="low"] {background: var(--low)}
+.correlation-table [data-strength="medium"] {background: var(--medium)}
+.correlation-table [data-strength="strong"] {background: var(--strong); color: white}
+.correlation-table [data-strength="missing"] {background: #f5f6f6; color: #506369}
+
+.correlation-table [aria-current] {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+@media (max-width: 650px) {
+  .correlation-table :is(th, td) {
+    min-width: 4.5rem;
+    max-width: 7rem;
+  }
+}
+
+.sim-view {min-width:0;max-width:100%;margin:16px 0}
+.sim-scroll,.sim-list {overflow:auto;max-height:450px;max-width:100%;margin:12px 0;overflow-anchor:none}
+.sim-scroll {max-width:min(100%,1500px)}
+.sim-grid {border-collapse:collapse;table-layout:fixed;min-width:0}
+.sim-grid :is(td,th) {box-sizing:border-box;height:42px;line-height:22px;padding:4px;text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border:1px solid #dbe6ec;font-size:12px;font-variant-numeric:tabular-nums}
+.sim-grid th {background:#edf4f7;color:#203944;position:static}
+.sim-grid tr:hover td {outline:1px solid #1b8279;outline-offset:-1px}
+.sim-view table button {color:#136d69;background:transparent;border:0;padding:2px;min-height:0;max-width:145px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.sim-grid button[aria-current=true]{font-weight:bold;text-decoration:underline}
+.sim-controls {display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sim-controls select {max-width:min(65vw,440px)}
+.sim-list th {position:sticky;top:0;background:#edf4f7}
+
+.sim-grid thead th {position:sticky;top:0;z-index:2}
+.sim-grid tr th:first-child {position:sticky;left:0;z-index:1}
+.sim-grid thead tr th:first-child {z-index:3}

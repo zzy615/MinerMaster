@@ -1,0 +1,4 @@
+gplearn==0.4.2
+scikit-learn==1.4.2
+joblib==1.4.2
+threadpoolctl==2.2.0
