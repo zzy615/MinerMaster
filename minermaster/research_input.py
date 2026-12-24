@@ -56,7 +56,8 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
     budget = Budget(memory_mb=job.get("memory_mb", 2048), seconds=job.get("time_budget", 300),
                     scan_bytes=RESEARCH_SCAN_BYTES)
     meter = meter or Meter(budget)
-    if l1:
+    meter.managed_daily = record.get("storage_mode") == "managed" and record.get("frequency") == "1d" and record.get("data_type") == "bars"
+    if l1 or meter.managed_daily:
         meter.enable_l1()
     record = indexed_sources(store, record, meter)
     saved_universe = job.get("stock_universe")
@@ -120,8 +121,12 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
         matrices += 64
     reader = research_batches if record.get("storage_mode") == "external" else read_batches
     read_start = None if physical_start and warmup_count else physical_start
+    frozen_symbols = ()
     if retained_from is not None:
         read_start = physical_start
+        if meter.managed_daily and phase == "test" and frozen.get("training_symbols"):
+            frozen_symbols = frozen["training_symbols"]
+            read_start = min(retained_from, utc(config.train_end) - delay + pd.Timedelta(nanoseconds=1))
     elif physical_start and warmup_count:
         if not l1:
             read_start = indexed_warmup_start(store, record, meter, physical_start, symbols, warmup_count)
@@ -138,6 +143,26 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
             options.update(consume=materialize, context=[protocol.version, physical_start, warmup_count,
                                                         current_universe, job.get("auxiliary_sources") or []])
         key_only = False
+    daily_transfer = (meter.managed_daily and phase == "training" and validation_fields is None
+                      and not auxiliary and record.get("manifest_schema_version") == 2)
+    if daily_transfer:
+        import json
+        from .l1_handoff import handoff
+        key_only = False
+        def daily_reader(*args):
+            for block in read_batches(*args):
+                if universe:
+                    visible = block.timestamp.ge(physical_start) if physical_start else block.timestamp.notna()
+                    block = universe.apply(block, visible)
+                    block = block.reset_index(drop=True)
+                    if block.empty:
+                        continue
+                    block["_mm_counts"] = None
+                    block.at[0, "_mm_counts"] = json.dumps(dict(universe.counts))
+                yield block
+        reader = handoff
+        options = dict(spec=None, price=config.reference_price, consume=materialize, daily_reader=daily_reader,
+                       context=[protocol.version, physical_start, warmup_count, current_universe, str(delay)])
     if key_only:
         from pandas.api.types import pandas_dtype, is_numeric_dtype
         schema = {field["mapped_to"]: field["dtype"] for field in record["fields"]}
@@ -158,7 +183,12 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
         if progress and time.monotonic() - last_update >= 1:
             progress({**meter.report(), "phase": "market"})
             last_update = time.monotonic()
-        if universe:
+        if daily_transfer and universe:
+            counts = frame.pop("_mm_counts").iloc[0]
+            if counts and getattr(meter, "input_cache_hit", False):
+                universe.counts.clear()
+                universe.counts.update(json.loads(counts))
+        elif universe:
             # Keep the common calendar and usable quotes for older holdings.
             frame = universe.apply(frame, frame.timestamp.ge(physical_start) if physical_start else frame.timestamp.notna())
         key_columns = ["timestamp", "symbol", "_research_eligible"] if universe else ["timestamp", "symbol"]
@@ -207,6 +237,7 @@ def prepare(store, job, *, meter=None, materialize=True, progress=None, phase=No
             frames.append(frame if materialize else frame[key_columns])
     if not total:
         raise ValueError("选定研究范围内没有数据")
+    found.update(frozen_symbols)
     if symbols and set(symbols) - found:
         raise ValueError("部分所选标的在研究区间内无数据")
     if retained_from is not None and not any(stamp >= replay_start for stamp in retained_times):

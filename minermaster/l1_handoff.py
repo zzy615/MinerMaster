@@ -18,12 +18,26 @@ def digest(path):
 
 
 def handoff(store, record, meter, columns, start, end, symbols, *, spec, price,
-            consume, context):
+            consume, context, daily_reader=None):
     from .l1_input import batches
     args = store, record, meter, columns, start, end, symbols
-    sources = [effective_source(store, record["id"], src) for src in record["source_files"]]
+    if daily_reader:
+        sources = []
+        zone = record["partition_timezone"]
+        lo = start.tz_convert(zone).date().isoformat() if start is not None else ""
+        hi = end.tz_convert(zone).date().isoformat()
+        signature = []
+        for item in record["shards"]:
+            if lo <= item["path"][5:15] <= hi:
+                stat = store.path(record["path"] + "/" + item["path"]).stat()
+                signature.append((item["path"], stat.st_size, stat.st_mtime_ns))
+        context = ["daily-training-v1", context, signature]
+    else:
+        sources = [effective_source(store, record["id"], src) for src in record["source_files"]]
+    def input_stream():
+        return daily_reader(*args) if daily_reader else batches(*args, spec=spec, price=price)
     key = store.cache_key(["l1-training-v1", record["id"], record["version"], record["mapping"],
-                           record["scope"], sources, columns, start, end, sorted(symbols or []),
+                           record.get("scope"), sources, columns, start, end, sorted(symbols or []),
                            context, spec, price])
     folder = store.path("cache")
     room = CACHE_BYTES
@@ -57,7 +71,7 @@ def handoff(store, record, meter, columns, start, end, symbols, *, spec, price,
                 return
             finally:
                 temp.unlink(missing_ok=True)
-        yield from batches(*args, spec=spec, price=price)
+        yield from input_stream()
         return
 
     if meter.budget.output_bytes is not None:
@@ -69,7 +83,7 @@ def handoff(store, record, meter, columns, start, end, symbols, *, spec, price,
                 writer = temp.open("xb")
             except OSError:
                 pass
-        for frame in batches(*args, spec=spec, price=price):
+        for frame in input_stream():
             if writer:
                 try:
                     table = pa.Table.from_pandas(frame, preserve_index=False)

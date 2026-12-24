@@ -58,7 +58,7 @@ test('admitted factor matrix and non-admitted results have distinct, navigable l
   await expect(search).toHaveValue('滚动均值');
 });
 
-test('workspace initializes dates and costs from the latest submitted task', async ({page}) => {
+test('workspace initializes source defaults and returns to task list', async ({page}) => {
   const defaults = {train_end: '2021-12-31', validation_start: '2022-01-01',
     validation_end: '2022-12-31', test_start: '2023-01-01', test_end: '2023-12-31',
     commission_bps: 4.5, slippage_bps: 2, cost_mode: 'net'};
@@ -69,16 +69,20 @@ test('workspace initializes dates and costs from the latest submitted task', asy
       form_defaults: {...defaults, commission_bps: 9}},
     latest,
   ]}));
+  await page.route('**/api/tasks/latest',r=>r.fulfill({json:{...latest,nodes:[],rounds:[],schedule:[],result_ids:[]}}));
   await page.goto('/');
-  await page.getByLabel('研究区间', {exact:true}).selectOption('three');
+
   for (const [label, value] of [
-    ['研究起点（UTC）', latest.input_start], ['训练结束', defaults.train_end],
-    ['验证开始', defaults.validation_start], ['验证结束', defaults.validation_end],
-    ['准入测试开始', defaults.test_start], ['准入测试结束', defaults.test_end],
-    ['佣金 / bp', '4.5'], ['滑点 / bp', '2'], ['收益模式', 'net'],
+    ['研究起点（UTC）', '2021-01-01'], ['训练结束', '2024-12-31'],
+
+    ['准入测试开始', '2025-01-01'], ['准入测试结束', '2026-10-19'],
+    ['佣金 / bp', '5'], ['滑点 / bp', '3'], ['收益模式', 'net'],
   ]) await expect(page.getByLabel(label, {exact: true})).toHaveValue(value);
   await page.getByRole('button', {name: '挖掘过程与结果', exact: true}).click();
   await expect(page.getByLabel('选择研究任务').getByRole('option', {name: /低波动反转 · MinerMaster/})).toHaveCount(1);
+  await page.getByLabel('选择研究任务').selectOption('latest');
+  await page.getByRole('button',{name:/返回任务列表/}).click();
+  await expect(page.getByRole('button',{name:'查看过程'})).toHaveCount(2);
   await page.getByRole('button', {name: '挖掘任务工作台', exact: true}).click();
   await page.getByLabel('佣金 / bp').fill('0');
   await page.getByRole('button', {name: '刷新', exact: true}).click();
@@ -104,7 +108,7 @@ test('multisource research, admission evidence, operator catalog and group chart
 
   await page.goto('/');
   await page.getByRole('button', {name: '创建合成样例'}).click();
-  await page.getByLabel('研究区间', {exact:true}).selectOption('three');
+
   await page.getByLabel('研究引擎').selectOption('random');
   await page.getByRole('checkbox', {name: 'volume', exact: true}).check();
   await page.getByLabel('研究起点（UTC）').fill('2024-01-01');

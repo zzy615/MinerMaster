@@ -3,6 +3,7 @@ import {test,expect} from '@playwright/test';
 test('候选库评分与历史',async({page})=>{
  const open=async()=>{
    await page.goto(process.env.PLAYWRIGHT_TEST_BASE_URL||'/');
+   await page.getByRole('button',{name:'因子表现',exact:true}).click();
    await page.getByRole('button',{name:'候选因子库',exact:true}).click();
  };
  await open();

@@ -213,7 +213,8 @@ def feather_blocks(stream, meter):
         raise ValueError("需要具有可定界元数据的 Feather V2")
     stream.seek(size - 10 - length)
     footer = stream.read(length)
-    meter.source_bytes += length + 10
+    with meter.lock:
+        meter.source_bytes += length + 10
     blocks = field(footer, pointer(footer, 0), 3)
     dictionaries = field(footer, pointer(footer, 0), 2)
     if dictionaries is not None and struct.unpack_from("<I", footer, pointer(footer, dictionaries))[0]:
@@ -228,7 +229,8 @@ def feather_blocks(stream, meter):
             raise BudgetExceeded("Feather 批次位置或元数据大小无效")
         stream.seek(offset)
         meta = stream.read(meta_size)
-        meter.source_bytes += meta_size
+        with meter.lock:
+            meter.source_bytes += meta_size
         prefix = 8 if meta[:4] == b"\xff" * 4 else 4
         header = pointer(meta, field(meta, pointer(meta, prefix), 2))
         vector = pointer(meta, field(meta, header, 2))
@@ -269,7 +271,8 @@ def feather_batches(path, meter, columns=None):
         for index, decoded, stored in chain((first,), indexes):
             meter.check(decoded * 2 + stored + meter.budget.batch_bytes)
             meter.scan(decoded)
-            meter.source_bytes += stored
+            with meter.lock:
+                meter.source_bytes += stored
             batch = reader.get_batch(index)
             for offset in range(0, batch.num_rows, meter.budget.batch_rows):
                 yield from arrow_frames(batch.slice(offset, meter.budget.batch_rows), meter)

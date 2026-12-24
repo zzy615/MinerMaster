@@ -5,7 +5,7 @@ const fmt=(v?:number)=>v==null?'—':v.toFixed(4);
 const names:Record<string,string>={ic:'预测能力',icir:'ICIR',stability:'稳定性',novelty:'独立性',economic:'字段解释',turnover:'换手效率',coverage:'覆盖率'};
 const cohort=(r:Row)=>JSON.stringify([r.dataset,r.version]);
 
-export function Candidates({api}:{api:(path:string)=>Promise<Row[]>}){
+export function Candidates({api,openFactor}:{openFactor:(id:string)=>Promise<void>,api:(path:string)=>Promise<Row[]>}){
  const [rows,setRows]=useState<Row[]>([]),[msg,message]=useState('加载中…');
  const [group,choose]=useState(''),[id,select]=useState(''),[query,search]=useState(''),[tick,reload]=useState(0);
  useEffect(()=>{
@@ -44,6 +44,7 @@ export function Candidates({api}:{api:(path:string)=>Promise<Row[]>}){
  {selected&&(visible.length>0||id)&&<section className="card">
  <div className="card-head"><h2>分段 Pearson IC · {selected.state==='active'?'当前候选':'已替换版本'}</h2><strong>综合评分 {fmt(selected.score)}</strong></div>
  <p style={{overflowWrap:'anywhere'}}>{selected.expression} · {selected.config.horizon} bar · {selected.end.slice(0,10)}</p>
+ {selected.expression&&<button className="secondary" onClick={()=>openFactor(selected.id)}>查看因子表现 →</button>}
  <div className="detail-grid">{Object.entries(names).map(([k,n])=><div key={k}><span>{n}</span>{fmt(selected.components[k])}</div>)}</div>
  <div className="table-wrap"><table><thead><tr><th>训练区间</th><th>有效期数</th><th>原始 IC</th><th>负 ← 0 → 正</th></tr></thead><tbody>
  {selected.blocks.map((p:Row)=><tr key={p.start}><td>{p.start.slice(0,10)} 至 {p.end.slice(0,10)}</td><td>{p.n}</td><td>{fmt(p.ic)}</td><td style={{minWidth:160}}><div style={{background:'linear-gradient(90deg,transparent 49.6%,#8495a4 50%,transparent 50.4%)'}}><div style={{height:10,width:Math.min(50,Math.abs(p.ic)*500)+'%',marginLeft:Math.max(0,50+Math.min(0,p.ic)*500)+'%',background:p.ic<0?'#e07854':'#159786'}}/></div></td></tr>)}

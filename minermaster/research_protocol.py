@@ -72,7 +72,8 @@ class ResearchProtocol:
 
 
 def research_config(job):
-    config = EvaluationConfig(**job["evaluation"])
+    defaults = {} if job.get("rerun_of") else dict(cost_mode="net", commission_bps=5, slippage_bps=3)
+    config = EvaluationConfig(**{**defaults, **job["evaluation"]})
     if config.training_sample:
         raise ValueError("任务不能自行指定内部训练评估状态")
     if job.get("research") is None:

@@ -269,6 +269,8 @@ def validate_candidates(store, task, dataset, drafts, guard, *, training_panels=
         frozen = {"id": record["id"], "factor_id": record["id"], "task": snapshot,
                             "formula_id": definition.id, "expression": definition.expression,
                             "operator_versions": definition.versions, "lineage": lineage}
+        if protocol.version == 5 and plan.get("phase") == "training":
+            frozen["training_symbols"] = plan["symbols"]
         if node.get("screen"):
             record["pending_snapshot"] = frozen
         else:

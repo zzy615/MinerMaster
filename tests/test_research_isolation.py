@@ -294,7 +294,7 @@ def test_compact_frozen_replay_matches_full_universe_and_backtest(tmp_path):
                fields=["close", "volume", "open"], warmup_bars=12)
     runtime = Runtime(store)
     definition = runtime.parse("ts_mean(cs_rank(close), 3)", job["fields"])
-    frozen = store.put("frozen_research", dict(task=job, expression=definition.expression,
+    frozen = store.put("frozen_research", dict(task=job, training_symbols=sorted(set(x["symbol"] for x in rows)), expression=definition.expression,
                        formula_id=definition.id, operator_versions=definition.versions))
     meter = Meter(Budget(memory_mb=1024))
     full, fields = stage_panels(store, job, "test", meter, freeze_id=frozen["id"])
@@ -316,3 +316,16 @@ def test_compact_frozen_replay_matches_full_universe_and_backtest(tmp_path):
     assert "materialized_range" not in ts_plan and ts_value.index[0] < pd.Timestamp(ts_cfg.train_end, tz="UTC")
     assert group_net_value(ts_value, ts_execution, ts_cfg, meter, aligned=True)
 
+
+def test_daily_once(tmp_path):
+    store, job = research_fixture(tmp_path)
+    before, _ = prepare(store,job,materialize=False)
+    plan, raw = prepare(store,job)
+    assert plan["input_cache_hit"] and before["rows"] == plan["rows"]
+    assert not list(store.path("cache").glob("l1-*.arrow"))
+    again, cold = prepare(store,job)
+    assert not again["input_cache_hit"]
+    pd.testing.assert_frame_equal(raw,cold)
+    prepare(store,job,materialize=False)
+    changed, _ = prepare(store,{**job,"fields":["close"]})
+    assert not changed["input_cache_hit"]

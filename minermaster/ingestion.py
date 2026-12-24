@@ -490,6 +490,30 @@ def indexed_sources(store, record, meter):
     return {**record, "source_files": entries}
 
 
+def ordered_shards(files, meter, projected, workers):
+    from concurrent.futures import ThreadPoolExecutor
+    from collections import deque
+    if workers == 1:
+        for file in files:
+            yield from batches(file, meter, projected)
+        return
+    pending = deque()
+    def decode(file):
+        meter.check()
+        return list(batches(file, meter, projected))
+    pool = ThreadPoolExecutor(workers, thread_name_prefix="daily")
+    try:
+        for file in files:
+            meter.check()
+            pending.append(pool.submit(decode, file))
+            if len(pending) == workers:
+                yield from pending.popleft().result()
+        while pending:
+            yield from pending.popleft().result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 def read_batches(store, record, meter, columns=None, start=None, end=None, symbols=None):
     if columns is not None and not set(columns) <= {field["mapped_to"] for field in record["fields"]}:
         raise ValueError("读取请求包含版本未登记的字段")
@@ -532,16 +556,25 @@ def read_batches(store, record, meter, columns=None, start=None, end=None, symbo
     else:
         files = (file for file in sorted(folder.glob("*.parquet"))
                  if (not start or int(file.stem) >= utc(start).year) and (not end or int(file.stem) <= utc(end).year))
-    for file in files:
-        for frame in batches(file, meter, projected):
-            if start is not None:
-                frame = frame[frame.timestamp >= utc(start)]
-            if end is not None:
-                frame = frame[frame.timestamp <= utc(end)]
-            if symbols is not None:
-                frame = frame[frame.symbol.isin(symbols)]
-            if not frame.empty:
-                yield frame if columns is None else frame[columns]
+    workers = 1
+    if (record.get("manifest_schema_version") == 2 and record.get("frequency") == "1d"
+            and record.get("data_type") == "bars" and projected and getattr(meter, "managed_daily", False)
+            and all(shard.get("rows", 99999) <= 8192 for shard in record["shards"])):
+        import psutil
+        from .resources import MIB, commit_available
+        room = min(psutil.virtual_memory().available, commit_available() or 8192*MIB,
+                   (meter.budget.memory_mb or 8192)*MIB - meter.process.memory_info().rss)
+        workers = max(1, min(4,(psutil.cpu_count(logical=False) or 2)//2, room//(512*MIB)))
+        meter.daily_workers = workers
+    for frame in ordered_shards(files, meter, projected, workers):
+        if start is not None:
+            frame = frame[frame.timestamp >= utc(start)]
+        if end is not None:
+            frame = frame[frame.timestamp <= utc(end)]
+        if symbols is not None:
+            frame = frame[frame.symbol.isin(symbols)]
+        if not frame.empty:
+            yield frame if columns is None else frame[columns]
 
 
 def materialize(store, record, meter, **scope):
