@@ -109,7 +109,7 @@ function App(){
  };
  const openTask=async(id:string)=>{if(!id){setSelectedTask(null);setSelectedNode(null);return}
    await action(async()=>{setSelectedTask(await api('/tasks/'+id));setSelectedNode(null);setTab('tree');window.scrollTo(0,0)})};
- const demo=()=>action(async()=>{setProtocol(defaultProtocol);setRoutes({});setEvaluation({...defaultEvaluation,timezone:'UTC'});setInputStart('2024-01-01');setTab('tasks');
+ const demo=()=>action(async()=>{setProtocol({...defaultProtocol,horizons:"1, 5"});setRoutes({});setEvaluation({...defaultEvaluation,timezone:'UTC'});setInputStart('2024-01-01');setTab('tasks');
    const result=await api('/demo','POST');
    dateSource.current=result.dataset.id;setDatasetId(result.dataset.id)});
  const currentDataset=datasets.find(d=>d.id===datasetId);
@@ -231,7 +231,7 @@ function App(){
  <div className="pagehead"><div><h1>{labels[tab]}</h1></div><div className="actions"><button className="secondary" disabled={busy} onClick={demo}>创建合成样例</button><button className="secondary" onClick={()=>void refresh(true,true).catch(e=>setError(e.message))}>刷新</button></div></div>
  {tab!=='data'&&<div className="stats">{[['数据集',datasets.length,'已登记版本'],['研究任务',tasks.length,`${tasks.filter(t=>t.status==='running').length} 个运行中`],['候选因子',factors.length,'已生成'],['正式因子',factors.filter(f=>f.status==='active').length,'已入库']].map(([label,value,caption])=><div className="stat" key={label}><div className="stat-label">{label}</div><div className="stat-value">{value}</div><div className="stat-caption">{caption}</div></div>)}</div>}
  {tab==='tasks'&&<><section className="card"><div className="card-head"><h2>配置一次新探索</h2><span className="badge">四种引擎 · 统一评估</span></div><div className="formgrid"><label>研究引擎<select aria-label="研究引擎" value={engine} onChange={e=>{invalidate();setEngine(e.target.value);if(isBook)switchSource(datasets.find(d=>d.data_type==="bars")?.id||"")}}>{engines.map(e=><option key={e.id} value={e.id} disabled={!e.available}>{engineNames[e.id]}{!e.available?'（缺少依赖）':''}</option>)}</select></label><label>主数据集 / 固定版本<select value={datasetId} onChange={e=>switchSource(e.target.value)}><option value="">请选择数据</option>{datasets.filter(d=>!d.financial_profile&&!d.financial_imputation&&(['bars','financials'].includes(d.data_type)||(engine==='minermaster'&&d.adapter==='l1'&&d.book_kind==='snapshot'&&['1min','1m'].includes(d.frequency)))).map(d=><option key={d.id} value={d.id}>{d.adapter==='l1'?'L1 · '+d.frequency+' · ':''}{d.name||`${d.source} · ${d.market} · ${d.frequency}`} / {d.id.slice(0,6)}</option>)}</select></label> {isBook&&<>
-   <label>L1 研究模式<select value={bookMode} onChange={e=>{invalidate();setBookMode(e.target.value);setSources([]);setProtocol({...defaultProtocol,horizons:e.target.value==='daily'?defaultProtocol.horizons:'1,5,10,15,30,60'})}}>
+   <label>L1 研究模式<select value={bookMode} onChange={e=>{invalidate();setBookMode(e.target.value);setSources([]);setProtocol({...defaultProtocol,horizons:e.target.value==='daily'?defaultProtocol.horizons:'1, 60'})}}>
     <option value="minute">分钟预测与底仓模拟</option><option value="daily">分钟因子聚合至日频</option></select></label>
    {bookMode==='daily'&&<label>日频批处理<select value={dailyThreads} onChange={e=>{invalidate();setDailyThreads(e.target.value)}}>
      <option value="auto">自动 · 最多 4 个公式线程</option><option value="fast">进取 · 最多 6 个公式线程</option><option value="serial">串行 · 1 线程</option>

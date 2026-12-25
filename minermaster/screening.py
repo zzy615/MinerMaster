@@ -79,6 +79,8 @@ def score(report, value, prices, node, count):
     target, _ = forward_labels(prices, cfg["horizon"], delay=cfg["execution_delay"],
                                start=cfg["test_start"], end=cfg["test_end"])
     parts = blocks(value, target, cfg["horizon"] + cfg["execution_delay"], count, cfg["min_samples"])
+    if report.get("training_choice"):
+        parts = next(p["blocks"] for p in report["training_choice"]["points"] if p["h"] == cfg["horizon"])
     series = pd.Series([v["value"] for v in report["ic_series"]], dtype=float)
     direction = cfg["direction"]
     stage = node["screen"]["2000"]

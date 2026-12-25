@@ -393,7 +393,8 @@ export function IndependentTest({api, factorId, expression, purpose}: {
         </div>)}
       </dl>}
       <FinancialEvidence api={api} factorId={factorId} report={saved.report}/>
-      {!purpose && <FactorDecay api={api} factorId={factorId} data={result.ic_decay}/>}
+      {!purpose && <details><summary>测试集 IC 衰减 · 仅诊断</summary><FactorDecay api={api} factorId={factorId} data={result.ic_decay}/></details>}
+      {result.adjusted_ic!=null&&<p>原始 IC {result.ic?.toFixed(4)} · 方向校正 IC {result.adjusted_ic.toFixed(4)}</p>}
       <HorizonChart report={saved.report} horizon={saved.report.config.horizon}/>
       {!purpose ? <PortfolioComparison key={'portfolios-' + saved.id} api={api} factorId={factorId} holdoutId={saved.id}
         report={result} decision={state.decision}/> :

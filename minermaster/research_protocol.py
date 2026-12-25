@@ -17,6 +17,17 @@ class ResearchProtocol:
     holding_period: int | None = None
     tune_parameters: bool = False
 
+    selection_version: int = 0
+
+    def __post_init__(self):
+        if type(self.selection_version) is not int or self.selection_version not in (0, 1):
+            raise ValueError("未知选期版本")
+        if self.selection_version:
+            if (self.version != 5 or not isinstance(self.horizons,(list,tuple)) or not self.horizons or self.training_horizon is not None
+                    or any(type(h) is not int or not 1 <= h <= 252 for h in self.horizons)):
+                raise ValueError("训练选期需要两段协议和 1–252 范围，不可指定初筛单期")
+            object.__setattr__(self, "horizons", tuple(range(min(self.horizons), max(self.horizons)+1)))
+
     def validate(self, config, start):
         if self.version not in (2, 3, 4, 5):
             raise ValueError("未知研究协议版本")
@@ -64,10 +75,14 @@ class ResearchProtocol:
 
     @property
     def training(self):
+        if self.selection_version:
+            return self.fixed_horizon or min(self.horizons)
         return self.training_horizon or (5 if 5 in self.horizons else min(self.horizons))
 
     @property
     def training_horizons(self):
+        if self.selection_version and self.fixed_horizon:
+            return (self.fixed_horizon,)
         return (self.training_horizon,) if self.training_horizon is not None else tuple(sorted(self.horizons))
 
 

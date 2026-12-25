@@ -448,7 +448,7 @@ def create_app(root=None, enable_coordinator=True):
                         if job:
                             state = job[0]
                 results.append({key: factor.get(key) for key in ("id", "expression", "operator_versions", "status", "fundamental")}
-                               | {"test_status": state, "ic_decay": decay} | present_formula(runtime, factor))
+                               | {"test_status": state, "ic_decay": decay, "training_choice": factor.get("training_choice")} | present_formula(runtime, factor))
         return results
 
     @application.post("/api/factors/{ident}/ic-decay")

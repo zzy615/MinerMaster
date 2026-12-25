@@ -22,15 +22,17 @@ export function L1Settings({v,set,daily,volume}:{v:Row,set:(v:Row)=>void,daily:b
  </>}
  </>
 }
+import {TrainingChoice} from './TrainingChoice';
 export function L1Results({task}:{task:Row}){
  return <>{task.intraday?.map((r:Row,i:number)=><section className="card" key={i}>
- <h2>分钟预测诊断 · {r.horizon} 分钟 · {r.direction>0?'正向':'反向'}</h2><code>{r.expression}</code>
- {r.test?<><h3>测试期 IC 衰减</h3><div className="table-wrap"><table><thead><tr>{['分钟','训练 IC','测试 IC','Rank IC','ICIR','样本数'].map(k=><th key={k}>{k}</th>)}</tr></thead>
- <tbody>{Object.entries(r.test).map(([k,s]:[string,any])=><tr key={k}><td>{k}</td>{[r.training[k].ic,s.ic,s.rank,s.icir].map((x,j)=><td key={j}>{x?.toFixed(4)??'—'}</td>)}<td>{s.n}</td></tr>)}</tbody></table></div>
+ <TrainingChoice data={r.training_choice} unit="分钟"/>
+ {!r.rejected&&<><h2>分钟预测诊断 · {r.horizon} 分钟 · {r.direction>0?'正向':'反向'}</h2><code>{r.expression}</code>
+ {r.test?<><details><summary>测试期 IC 衰减 · 仅诊断</summary><div className="table-wrap"><table><thead><tr>{['分钟','训练 IC','测试 IC','方向校正 IC','Rank IC','ICIR','样本数'].map(k=><th key={k}>{k}</th>)}</tr></thead>
+ <tbody>{Object.entries(r.test).map(([k,s]:[string,any])=><tr key={k}><td>{k}</td>{[r.training[k].ic,s.ic,s.adjusted_ic,s.rank,s.icir].map((x,j)=><td key={j}>{x?.toFixed(4)??'—'}</td>)}<td>{s.n}</td></tr>)}</tbody></table></div></details>
  <h3>底仓模拟 · 对手一档限量成交</h3>
  {r.simulation.error?<p role="status">{r.simulation.error}</p>:<>
  <p>净增益 {r.simulation.excess.toFixed(2)} 元 · 日均换手 {(100*r.simulation.turnover).toFixed(2)}% · 最大回撤 {(100*r.simulation.drawdown).toFixed(2)}% · 未完全成交 {r.simulation.rejected} 次</p>
  <p>{Object.entries(r.simulation.reasons||{}).map(([k,v])=>k+String(v)).join(" · ")}</p><details><summary>每日策略 / 静态底仓 / 未恢复股数</summary>{r.simulation.history.map((d:Row)=><p key={d.date}>{d.date} · {d.strategy.toFixed(2)} / {d.base.toFixed(2)} / {d.residual}</p>)}</details></>}
- </>:<p>训练已冻结，等待测试</p>}</section>)}
+ </>:<p>训练已冻结，等待测试</p>}</>}</section>)}
  {task.l1?.version===2&&task.l1.mode==='factor_daily'&&<section className="card"><h2>分钟因子 → 日频组合</h2>{task.nodes?.filter((n:Row)=>n.l1_choice).map((n:Row)=><p key={n.id}>{n.expression} · {n.l1_choice.window} · {n.l1_choice.method} · 训练评分 {n.score?.toFixed(4)}</p>)}</section>}</>
 }

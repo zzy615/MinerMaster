@@ -306,6 +306,68 @@ def daily(store,job,cfg,meter,phase,runtime,choices,guard):
     return plan,p,values
 
 
+def minute_selection(store, job, cfg, meter, runtime, choices, protocol, daily_rows, hypotheses):
+    from dataclasses import replace
+    from .training_choice import prepare, decide, Unresolved
+    dates = list(daily_rows)
+    groups = np.array_split(np.arange(len(dates)), job.get('screen_blocks', 4))
+    if any(not len(group) for group in groups):
+        raise ValueError('分钟训练日期不足')
+    block = {dates[j]:k for k,g in enumerate(groups) for j in g}
+    evidence, books, selected = {}, {}, {}
+    spec = job['l1']
+    unknown = spec.get('unit','unknown') == 'unknown'
+    for i, hypothesis in enumerate(hypotheses):
+        parts = [{h:pd.DataFrame([daily_rows[dates[j]][i][h] for j in g],
+                                 index=[dates[j] for j in g], columns=['common','holding','marginal'])
+                  for h in daily_rows[dates[0]][i]} for g in groups]
+        try:
+            ev = prepare(parts, protocol, cfg, (hypothesis or {}).get('expected_direction'))
+        except Unresolved as exc:
+            selected[i] = exc.evidence
+            continue
+        evidence[i] = ev
+        if not unknown and not protocol.fixed_horizon:
+            for fold in ev['folds']:
+                books[i,fold['block']] = [(h,d,Ledger(replace(cfg,cost_mode='net'),spec))
+                                            for h,d,_ in fold['choices']]
+    if books:
+        observed = []
+        for day, frame in stream(store,job,cfg,meter,'training'):
+            meter.check()
+            observed.append(day)
+            k = block[day]
+            if not k:
+                continue
+            data = minute_fields(day,frame,spec)
+            for i in evidence:
+                batch = books[i,k]
+                if batch:
+                    x = signal(runtime,choices[i][0],data)
+                    for h,d,book in batch:
+                        book.day(day,x,data,h,d)
+        if observed != dates:
+            raise ValueError('分钟训练重读交易日期发生变化，停止冻结')
+    for i,ev in evidence.items():
+        results = {}
+        error = '数量单位未确认' if unknown else None
+        for k in range(1,len(groups)):
+            for h,d,book in books.get((i,k),[]):
+                report = book.report()
+                if report.get('error'):
+                    error = report['error']
+                    continue
+                excess = [row['strategy']-row['base'] for row in report['history']]
+                results.setdefault(h,{})[k] = (np.diff([0,*excess])/cfg.capital,report['turnover'])
+        try:
+            decide(ev,protocol,cfg,results,error)
+            ev.update(interval=ev['h'],schedule='inventory',unit='minute')
+            selected[i] = ev
+        except Unresolved as exc:
+            selected[i] = exc.evidence
+    return selected
+
+
 def run(store,job,cfg,record):
     import time
     from .formula import Runtime,builtin_catalog
@@ -335,6 +397,9 @@ def run(store,job,cfg,record):
         branches=response['branches']
         job['refined_hypothesis']=response['hypothesis']
     choices=[]
+    from .llm import economic_hypothesis
+    from .training_choice import curves
+    hypotheses=[]
     names=[]
     seen=set()
     options=list(dict.fromkeys(options))
@@ -355,6 +420,7 @@ def run(store,job,cfg,record):
             w,m=options[(offset+j)%len(options)]
             if (d.id,w,m) not in seen and len(choices)<job['max_candidates']:
                 choices.append((d,w,m))
+                hypotheses.append(economic_hypothesis(b))
                 names.append(b['name'])
                 seen.add((d.id,w,m))
     if not choices:
@@ -382,7 +448,7 @@ def run(store,job,cfg,record):
             audit,error=screening.sample(runtime,d,{'_minute_value':x},p,set(),cfg,protocol.training_horizons,
                                          job,library,history,guard)
             node=store.put('node',dict(task_id=tid,expression=d.expression,fields=list(d.fields),screen=audit,
-                          screen_error=error,status='completed',score=0,branch_id=name,round=1,l1_choice=choice))
+                          economic_hypothesis=hypotheses[index],screen_error=error,status='completed',score=0,branch_id=name,round=1,l1_choice=choice))
             if not error:
                 submission={**job,'l1':{**spec,'choice':choice},'research':{**job['research'],'tune_parameters':False}}
                 results,_=validate_candidates(store,submission,dataset,[(d,node['id'])],guard,
@@ -393,6 +459,7 @@ def run(store,job,cfg,record):
         ids=screening.finalize(library,ids,p,dataset,cfg,guard)
     else:
         trials=[]
+        daily_rows={}
         for phase in ('training','test'):
             phase_start=time.monotonic()
             diagnostics=[{h:[] for h in protocol.horizons} for _ in choices]
@@ -400,28 +467,52 @@ def run(store,job,cfg,record):
                 guard()
                 data=minute_fields(day,frame,spec)
                 for i,(d,_,_) in enumerate(choices):
+                    if phase=='test' and trials[i].get('rejected'):
+                        continue
                     x=signal(runtime,d,data)
+                    if phase=='training' and protocol.selection_version:
+                        periods=[protocol.fixed_horizon] if protocol.fixed_horizon else protocol.horizons
+                        rows=curves(x,data[cfg.reference_price],periods,cfg,meter,minute=True)
+                        daily_rows.setdefault(day,[]).append({h:tuple(row.iloc[0]) for h,row in rows.items()})
                     for h in protocol.horizons:
                         diagnostics[i][h].append(diagnostic(x,data[cfg.reference_price],h,cfg))
                     if phase=='test':
                         ledgers[i].day(day,x,data,trials[i]['horizon'],trials[i]['direction'])
+            if phase=='training' and protocol.selection_version:
+                selections=minute_selection(store,job,cfg,meter,runtime,choices,protocol,daily_rows,hypotheses)
+                daily_rows.clear()
             job.setdefault('stage_seconds',{})[phase]=time.monotonic()-phase_start
             for i,stat in enumerate(diagnostics):
                 stats={h:summarize(v) for h,v in stat.items()}
                 if phase=='training':
+                    if protocol.selection_version:
+                        ev=selections[i]
+                        trials.append(dict(expression=choices[i][0].expression,versions=choices[i][0].versions,
+                                           horizon=ev.get('h'),direction=ev.get('direction'),training=stats,
+                                           training_choice=ev,rejected=ev.get('reason')))
+                        continue
                     valid=[h for h in protocol.training_horizons if stats[h]['ic'] is not None]
                     if not valid:
                         raise ValueError('分钟训练标签覆盖不足')
                     h=protocol.fixed_horizon or max(valid,key=lambda k:abs(stats[k]['ic']))
                     trials.append(dict(expression=choices[i][0].expression,versions=choices[i][0].versions,
                                        horizon=h,direction=protocol.fixed_direction or (1 if stats[h]['ic']>=0 else -1),training=stats))
-                else:
+                elif not trials[i].get('rejected'):
+                    for row in stats.values():
+                        if row['ic'] is not None:
+                            row['adjusted_ic']=row['ic']*trials[i]['direction']
                     trials[i].update(test=stats,simulation=ledgers[i].report())
             if phase=='training':
                 job['phase']='frozen_test'
                 job['intraday']=trials
                 store.put('task',job)
+                if all(t.get('rejected') for t in trials):
+                    break
                 ledgers=[Ledger(cfg,spec) for _ in choices]
+                for trial,book in zip(trials,ledgers):
+                    ev=trial.get('training_choice',{})
+                    if ev.get('source')=='仅预测诊断':
+                        book.error=ev['warning']
     guard()
     job['l1_metrics']=meter.report()
     job.update(status='completed',phase='complete',completed_candidates=len(choices),result_ids=ids,

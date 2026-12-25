@@ -15,13 +15,14 @@ export type Protocol = {
   fixed: string;
   direction: string;
 };
-export const defaultProtocol: Protocol = {validation: false, horizons: '1, 3, 5, 10, 20', training: '', fixed: '', direction: ''};
+export const defaultProtocol: Protocol = {validation: false, horizons: '1, 20', training: '', fixed: '', direction: ''};
 
 export function protocolPayload(protocol: Protocol) {
   return {
+    selection_version: protocol.validation ? 0 : 1,
     version: protocol.validation ? 4 : 5,
     horizons: protocol.horizons.split(/[,，\s]+/).filter(Boolean).map(Number),
-    training_horizon: protocol.training ? Number(protocol.training) : null,
+    training_horizon: protocol.validation && protocol.training ? Number(protocol.training) : null,
     fixed_horizon: protocol.fixed ? Number(protocol.fixed) : null,
     fixed_direction: protocol.direction ? Number(protocol.direction) : null,
   };
@@ -51,7 +52,8 @@ export function ResearchProtocolFields({evaluation, change, protocol, setProtoco
     Date.parse(end) < Date.parse(dataStart) || Date.parse(start) > Date.parse(dataEnd) ? '超出已登记范围' : '与登记范围相交';
   return <>
     <label>研究区间<select aria-label="研究区间" value={protocol.validation ? 'three' : 'two'}
-      onChange={e => setProtocol({...protocol, validation: e.target.value === 'three'})}>
+      onChange={e => setProtocol({...protocol, validation: e.target.value === 'three',
+        horizons: e.target.value==='three' && protocol.horizons==='1, 20' ? '1, 3, 5, 10, 20' : protocol.horizons})}>
       <option value="two">训练 → 测试</option>
       <option value="three">训练 → 验证 → 测试</option>
     </select></label>
@@ -62,19 +64,20 @@ export function ResearchProtocolFields({evaluation, change, protocol, setProtoco
     <label>独立保留结束 · 可选<input value={evaluation.report_end || ''} onChange={e=>change('report_end',e.target.value)}/></label>
     {directionPeriods ? <p>候选周期按各方向分别设置。固定周期须属于每个方向。</p> :
       <label>候选预测周期 / bar<input value={protocol.horizons} onChange={e => edit('horizons', e.target.value)}/></label>}
-    <label>训练预测周期 / bar<input type="number" min="1" value={protocol.training}
-      onChange={e => edit('training', e.target.value)} placeholder="留空使用全部候选周期"/></label>
+    {!protocol.validation && <p>训练自动选期 · 输入上下界（1–252），按各范围最小值至最大值逐 bar 扫描，稳定周期取前三，比较前推净 Sharpe。可锁定周期及方向。</p>}
+    {protocol.validation && <label>训练预测周期 / bar<input type="number" min="1" value={protocol.training}
+      onChange={e => edit('training', e.target.value)} placeholder="留空使用全部候选周期"/></label>}
     <label>固定主周期 / bar<input type="number" min="1" value={protocol.fixed}
-      onChange={e => edit('fixed', e.target.value)} placeholder={`留空按${phase} IC 选择`}/></label>
+      onChange={e => edit('fixed', e.target.value)} placeholder={protocol.validation?'验证 IC':'自动选期'}/></label>
     <label>因子方向<select value={direction} onChange={e => edit('direction', e.target.value)}>
       <option value="">{phase} IC 决定</option><option value="1">正向</option><option value="-1">反向</option>
     </select></label>
     <p className="notice wide">t 为信号 bar，标签从 t+{evaluation.execution_delay} 到 t+{evaluation.execution_delay}+H。
-      {' '}主周期为 {protocol.fixed ? `${protocol.fixed} bar` : phase + ' IC 选出的 H bar'}。
+      {' '}主周期为 {protocol.fixed ? `${protocol.fixed} bar` : phase + ' 选出的 H bar'}。
       {evaluation.schedule === 'staggered' ? '每 bar 启动一批，每批持有一个主周期。' : '整仓持有并每隔一个主周期调仓。'}
       {' '}{phase}选择参数，冻结后用测试集评估和准入。
       {!chronological && ' 请检查研究区间的时间顺序。'}
-      {(!validHorizons || [protocol.fixed, protocol.training].some(h => h && !horizons.includes(Number(h)))) &&
+      {(!validHorizons || [protocol.fixed, protocol.validation && protocol.training].some(h => h && (protocol.validation ? !horizons.includes(Number(h)) : Number(h)<Math.min(...horizons)||Number(h)>Math.max(...horizons)))) &&
         ' 训练周期和固定主周期须来自候选预测周期。'}
     </p>
     <p className="subtitle wide">{protocol.validation && <>验证集{overlap(evaluation.validation_start, evaluation.validation_end)} · </>}

@@ -86,8 +86,8 @@ def test_eligibility():
         settings(job, primary, sources, cfg, ResearchProtocol(version=4, fixed_horizon=1))
 
 
-@pytest.mark.parametrize("version", [4, 5])
-def test_four_directions_and_isolation(tmp_path, monkeypatch, version):
+@pytest.mark.parametrize("version,auto", [(4,False),(5,False),(5,True)])
+def test_four_directions_and_isolation(tmp_path, monkeypatch, version, auto):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "offline")
     requests = []
 
@@ -107,7 +107,7 @@ def test_four_directions_and_isolation(tmp_path, monkeypatch, version):
             store = Workspace(tmp_path / str(future))
             job = fixture(store, future)
             if version == 5:
-                job["research"].update(version=5, tune_parameters=True)
+                job["research"].update(version=5, tune_parameters=True, selection_version=int(auto))
                 job["evaluation"].update(validation_start="", validation_end="", train_end="2023-04-28")
             plan, _ = prepare(store, job, materialize=False)
             assert set(plan["fundamental"]["enabled"]) == BRANCHES.keys()
@@ -118,6 +118,18 @@ def test_four_directions_and_isolation(tmp_path, monkeypatch, version):
             if version == 5:
                 assert "validation_plan" not in task
                 assert task["input_plan"]["end"] == "2023-04-28"
+            if auto:
+                evidence = []
+                for node in store.list("node"):
+                    ev = node.get("training_choice")
+                    if ev and ev.get("h"):
+                        key = node["fundamental"]["direction"]
+                        assert [p["h"] for p in ev["points"]] == list(range(1,3 if key=="event" else 4))
+                        evidence.append((key,ev,node["score"]))
+                assert evidence and store.list("memory") and store.list("schedule")
+                snapshots.append((evidence,[(s["direction"],s["reward"]) for s in store.list("schedule")],
+                                  [(m["pattern"],m.get("expression")) for m in store.list("memory")]))
+                continue
             if version == 5:
                 rows = store.list("training_candidate")
                 outcomes = [m["pattern"] for m in store.list("memory")]

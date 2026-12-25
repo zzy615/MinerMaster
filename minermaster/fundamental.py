@@ -48,7 +48,7 @@ def settings(job, primary, sources, config, protocol):
         if type(weight) not in (int, float) or not math.isfinite(weight) or weight <= 0:
             raise ValueError("方向权重须为有限正数")
         horizons = params.get("horizons", periods)
-        replace(protocol, horizons=horizons).validate(config, job["input_start"])
+        horizons = replace(protocol, horizons=horizons).validate(config, job["input_start"]).horizons
         if not schema:
             unavailable[key] = "请绑定财务四表或已审核的填补面板"
         elif key == "valuation" and (not caps or not any(s["unit"] == "CNY" for s in schema.values())):

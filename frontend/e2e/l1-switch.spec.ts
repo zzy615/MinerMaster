@@ -16,6 +16,9 @@ test('L1 source version, frequency, and price selection', async({page})=>{
  await page.getByLabel('标签与执行参考价').selectOption('last_px');
  await page.getByLabel('bid_sz_1',{exact:true}).check();
  await page.getByLabel('L1 研究模式').selectOption('minute');
+ await expect(page.getByText(/训练自动选期/)).toBeVisible();
+ await page.getByLabel('固定主周期 / bar').fill('7');
+ await expect(page.getByText(/主周期为 7 bar/)).toBeVisible();
  await expect(page.getByLabel('盘口数量单位')).toHaveValue('unknown');
  await page.getByLabel('盘口数量单位').selectOption('lots');
  await page.getByLabel('L1 研究模式').selectOption('daily');

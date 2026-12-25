@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {TrainingChoice} from './TrainingChoice';
 import {FactorDecay} from './FactorDecay';
 import {factorName} from './ResearchNames';
 
@@ -26,6 +27,7 @@ export function FactorPresentation({factor}: {factor: Row}) {
     }
   }
   return <div className="factor-presentation">
+    <TrainingChoice data={factor.training_choice}/>
     {factor.fundamental && <p><strong>{factor.fundamental.title}</strong></p>}
     {factor.fundamental && factor.source_plan?.auxiliary_sources?.map((source: Row) =>
       source.financial_schema && <small className="block" key={source.dataset_id}>
@@ -90,7 +92,7 @@ export function TaskResults({api, task, progress, openFactor}: {
       <h3>{factorName(factor)}</h3>
       <p>候选 {i + 1} · {decisions[factor.status] || factor.status} · {testStatus[factor.test_status] || factor.test_status}</p>
       <FactorPresentation factor={factor}/>
-      {factor.test_status === 'available' && <FactorDecay api={api} factorId={factor.id} data={factor.ic_decay}/>}
+      {factor.test_status === 'available' && <details><summary>测试集 IC 衰减 · 仅诊断</summary><FactorDecay api={api} factorId={factor.id} data={factor.ic_decay}/></details>}
       <button type="button" className="secondary" onClick={() => openFactor(factor.id)}>查看因子报告</button>
     </article>)}
   </section>;

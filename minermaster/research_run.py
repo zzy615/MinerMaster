@@ -229,8 +229,20 @@ def validate_candidates(store, task, dataset, drafts, guard, *, training_panels=
                 tuned_ic = next(row["ic"] for row in tuning["trials"] if row["expression"] == definition.expression)
                 if protocol.fixed_direction is None and tuned_ic:
                     selected = replace(selected, direction=-1 if tuned_ic < 0 else 1)
+        evidence = None
+        if protocol.selection_version:
+            from .training_choice import select_daily, Unresolved
+            try:
+                selected, evidence = select_daily(value, prices, execution, task, config, protocol, meter, node)
+            except Unresolved as exc:
+                store.put("node", dict(node, validation_status="filtered", validation_error=str(exc),
+                                       training_choice=exc.evidence))
+                continue
+            node["training_choice"] = evidence
         report = evaluate(value.loc[included], prices.loc[included], selection_config(selected, task),
                           execution.loc[included], aligned=True, purpose=phase)
+        if evidence:
+            report.update(training_choice=evidence, adjusted_ic=None if report["ic"] is None else selected.direction*report["ic"])
         report["horizon_statistics"] = stats
         if tuning is not None:
             tuning["phase"] = phase
@@ -273,6 +285,8 @@ def validate_candidates(store, task, dataset, drafts, guard, *, training_panels=
         frozen = {"id": record["id"], "factor_id": record["id"], "task": snapshot,
                             "formula_id": definition.id, "expression": definition.expression,
                             "operator_versions": definition.versions, "lineage": lineage}
+        if evidence:
+            frozen["training_choice"] = record["training_choice"] = evidence
         if protocol.version == 5 and plan.get("phase") == "training":
             frozen["training_symbols"] = plan["symbols"]
         if node.get("screen"):
@@ -410,6 +424,8 @@ def independent_report(store, factor_id, meter, *, purpose=None):
     plan, value, prices, execution, config = replay_frozen(store, frozen, phase, meter, include_evidence=True)
     use = "admission_test" if admission or backfill else purpose or "independent_test"
     report = evaluate(value, prices, config, execution, aligned=True, purpose=use, meter=meter)
+    if frozen.get("training_choice"):
+        report["adjusted_ic"] = None if report["ic"] is None else config.direction*report["ic"]
     report["horizon_statistics"] = horizon_statistics(value, prices, config, ResearchProtocol(**frozen["task"]["research"]),
                                                        meter, selected_report=report)
     if (plan.get("l1") or {}).get("choice"):
